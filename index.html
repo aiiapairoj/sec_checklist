@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="th" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Security Scorecard — Public Web App · BUGpairoj</title>
+
+<!-- Thai font -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+
+<!-- Tailwind via CDN -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    darkMode: ['class', '[data-theme="dark"]'],
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Prompt', 'system-ui', 'sans-serif'],
+          mono: ['"JetBrains Mono"', 'monospace'],
+        },
+        colors: {
+          brand: {
+            50:'#fff7ed',100:'#ffedd5',200:'#fed7aa',300:'#fdba74',
+            400:'#fb923c',500:'#f97316',600:'#ea580c',700:'#c2410c',
+            800:'#9a3412',900:'#7c2d12',
+          },
+        },
+      },
+    },
+  }
+</script>
+
+<style>
+  :root {
+    --bg-grad-light: radial-gradient(at 10% 0%, #ffedd5 0%, transparent 50%),
+                     radial-gradient(at 90% 100%, #fde68a 0%, transparent 50%),
+                     #fafaf9;
+    --bg-grad-dark:  radial-gradient(at 10% 0%, #7c2d1240 0%, transparent 50%),
+                     radial-gradient(at 90% 100%, #ea580c30 0%, transparent 50%),
+                     #0c0a09;
+  }
+  html[data-theme="light"] body { background: var(--bg-grad-light); }
+  html[data-theme="dark"]  body { background: var(--bg-grad-dark);  }
+
+  body { font-family: 'Prompt', system-ui, sans-serif; }
+  code, pre { font-family: 'JetBrains Mono', monospace; }
+
+  .glass {
+    background: rgba(255,255,255,0.6);
+    backdrop-filter: blur(16px) saturate(180%);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+    border: 1px solid rgba(255,255,255,0.3);
+  }
+  html[data-theme="dark"] .glass {
+    background: rgba(28,25,23,0.55);
+    border: 1px solid rgba(251,146,60,0.18);
+  }
+
+  .glass-strong {
+    background: rgba(255,255,255,0.8);
+    backdrop-filter: blur(24px) saturate(200%);
+    border: 1px solid rgba(251,146,60,0.3);
+  }
+  html[data-theme="dark"] .glass-strong {
+    background: rgba(28,25,23,0.85);
+    border: 1px solid rgba(251,146,60,0.35);
+  }
+
+  /* Custom checkbox */
+  .sec-check {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 22px; height: 22px;
+    border: 2px solid rgba(251,146,60,0.55);
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .sec-check:hover { border-color: #f97316; transform: scale(1.06); }
+  .sec-check:checked {
+    background: linear-gradient(135deg, #f97316, #ea580c);
+    border-color: #ea580c;
+  }
+  .sec-check:checked::after {
+    content: '✓';
+    color: white;
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .sec-row.checked .sec-text { text-decoration: line-through; opacity: 0.55; }
+
+  /* Smooth progress bar */
+  .progress-fill { transition: width 0.4s ease, background-color 0.3s ease; }
+
+  /* Severity badges */
+  .sev-crit  { background: #dc262630; color: #fca5a5; border: 1px solid #ef4444; }
+  .sev-high  { background: #f9731630; color: #fdba74; border: 1px solid #f97316; }
+  .sev-med   { background: #ca8a0430; color: #fcd34d; border: 1px solid #eab308; }
+  .sev-low   { background: #16a34a30; color: #86efac; border: 1px solid #22c55e; }
+  html[data-theme="light"] .sev-crit  { color: #991b1b; }
+  html[data-theme="light"] .sev-high  { color: #9a3412; }
+  html[data-theme="light"] .sev-med   { color: #854d0e; }
+  html[data-theme="light"] .sev-low   { color: #166534; }
+
+  /* Floating score card */
+  .score-pulse { animation: pulse 2s infinite; }
+  @keyframes pulse {
+    0%,100% { box-shadow: 0 0 0 0 rgba(249,115,22,0.4); }
+    50%     { box-shadow: 0 0 0 12px rgba(249,115,22,0); }
+  }
+
+  /* Print styles → PDF export */
+  @media print {
+    @page { size: A4; margin: 12mm; }
+    body { background: white !important; color: black !important; font-size: 10pt; }
+    .no-print { display: none !important; }
+    .glass, .glass-strong {
+      background: white !important;
+      border: 1px solid #ccc !important;
+      backdrop-filter: none !important;
+    }
+    .section-card { break-inside: avoid; page-break-inside: avoid; }
+    .sec-check { border: 1.5px solid #444 !important; }
+    .sec-check:checked { background: #f97316 !important; }
+    h1, h2, h3 { color: black !important; }
+  }
+
+  details summary { list-style: none; cursor: pointer; }
+  details summary::-webkit-details-marker { display: none; }
+  details[open] .chev { transform: rotate(90deg); }
+  .chev { transition: transform 0.2s; }
+</style>
+</head>
+
+<body class="text-stone-800 dark:text-stone-100 min-h-screen pb-32">
+
+<!-- ─── Top toolbar ─── -->
+<header class="no-print sticky top-0 z-40 glass-strong">
+  <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center gap-3">
+    <div class="flex items-center gap-3 flex-1 min-w-0">
+      <span class="text-3xl">🛡️</span>
+      <div class="min-w-0">
+        <h1 class="text-base sm:text-lg font-bold leading-tight truncate">
+          Security Scorecard <span class="text-brand-500">·</span> Public Web App
+        </h1>
+        <p class="text-[11px] sm:text-xs text-stone-500 dark:text-stone-400 truncate">
+          OWASP Top 10 (2021) · ISO 27001:2022 · PDPA Thailand · BUGpairoj
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button id="btn-theme" class="px-3 py-2 rounded-lg glass hover:bg-brand-100/40 transition" title="Toggle theme">
+        <span data-theme-icon>🌙</span>
+      </button>
+      <button id="btn-export" class="px-3 py-2 rounded-lg glass hover:bg-brand-100/40 transition text-sm" title="Export JSON">
+        💾 Export
+      </button>
+      <label class="px-3 py-2 rounded-lg glass hover:bg-brand-100/40 transition text-sm cursor-pointer" title="Import JSON">
+        📥 Import
+        <input id="btn-import" type="file" accept="application/json" class="hidden">
+      </label>
+      <button id="btn-print" class="px-3 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold transition" title="Print / Save as PDF">
+        📄 PDF
+      </button>
+      <button id="btn-reset" class="px-3 py-2 rounded-lg border border-red-400/40 text-red-500 hover:bg-red-500/10 transition text-sm" title="Reset all">
+        🗑️
+      </button>
+    </div>
+  </div>
+</header>
+
+<!-- ─── KPI dashboard ─── -->
+<section class="max-w-7xl mx-auto px-4 mt-6">
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+    <div class="glass rounded-xl p-4">
+      <div class="text-xs uppercase tracking-wider text-stone-500 dark:text-stone-400">คะแนนรวม</div>
+      <div class="mt-1 flex items-baseline gap-1">
+        <span id="kpi-total" class="text-3xl font-bold text-brand-500">0</span>
+        <span class="text-stone-400">/ <span id="kpi-max">132</span></span>
+      </div>
+      <div class="mt-2 h-1.5 rounded-full bg-stone-200 dark:bg-stone-800 overflow-hidden">
+        <div id="kpi-bar" class="progress-fill h-full bg-brand-500" style="width:0%"></div>
+      </div>
+    </div>
+
+    <div class="glass rounded-xl p-4">
+      <div class="text-xs uppercase tracking-wider text-stone-500 dark:text-stone-400">🔴 Critical</div>
+      <div class="mt-1 flex items-baseline gap-1">
+        <span id="kpi-crit" class="text-3xl font-bold text-red-500">0</span>
+        <span class="text-stone-400">/ <span id="kpi-crit-max">0</span></span>
+      </div>
+      <div id="kpi-crit-status" class="mt-2 text-xs">รอเริ่มทำ</div>
+    </div>
+
+    <div class="glass rounded-xl p-4">
+      <div class="text-xs uppercase tracking-wider text-stone-500 dark:text-stone-400">🟠 High</div>
+      <div class="mt-1 flex items-baseline gap-1">
+        <span id="kpi-high" class="text-3xl font-bold text-amber-500">0</span>
+        <span class="text-stone-400">/ <span id="kpi-high-max">0</span></span>
+      </div>
+      <div id="kpi-high-status" class="mt-2 text-xs">รอเริ่มทำ</div>
+    </div>
+
+    <div class="glass rounded-xl p-4">
+      <div class="text-xs uppercase tracking-wider text-stone-500 dark:text-stone-400">Deployment Gate</div>
+      <div id="kpi-gate" class="mt-1 text-2xl font-bold">⏳</div>
+      <div id="kpi-gate-text" class="mt-2 text-xs text-stone-500 dark:text-stone-400">
+        ต้องผ่าน ≥ 110/132 และไม่มี 🔴 ค้าง
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ─── Project meta ─── -->
+<section class="max-w-7xl mx-auto px-4 mt-4">
+  <div class="glass rounded-xl p-4 grid sm:grid-cols-3 gap-3 text-sm">
+    <label class="flex flex-col gap-1">
+      <span class="text-xs text-stone-500 dark:text-stone-400">ชื่อโปรเจกต์</span>
+      <input id="meta-name" type="text" placeholder="My Public Web App"
+        class="bg-transparent border border-stone-300 dark:border-stone-700 rounded-lg px-3 py-1.5">
+    </label>
+    <label class="flex flex-col gap-1">
+      <span class="text-xs text-stone-500 dark:text-stone-400">ผู้ตรวจ (Auditor)</span>
+      <input id="meta-auditor" type="text" placeholder="AI Pairoj"
+        class="bg-transparent border border-stone-300 dark:border-stone-700 rounded-lg px-3 py-1.5">
+    </label>
+    <label class="flex flex-col gap-1">
+      <span class="text-xs text-stone-500 dark:text-stone-400">วันที่ตรวจ</span>
+      <input id="meta-date" type="date"
+        class="bg-transparent border border-stone-300 dark:border-stone-700 rounded-lg px-3 py-1.5">
+    </label>
+  </div>
+</section>
+
+<!-- ─── Sections ─── -->
+<main id="sections" class="max-w-7xl mx-auto px-4 mt-6 space-y-4"></main>
+
+<!-- ─── Footer ─── -->
+<footer class="max-w-7xl mx-auto px-4 mt-10 pb-6 text-center text-xs text-stone-500 dark:text-stone-400">
+  <p>AI Pairoj — BUGpairoj Group · 2026</p>
+  <p class="mt-1">Aligned with OWASP Top 10 (2021), ISO 27001:2022, PDPA (Thailand)</p>
+</footer>
+
+<script>
+// =============================================================================
+// CHECKLIST DATA — 132 items across 16 sections
+// Severity: 1=critical, 2=high, 3=medium, 4=low
+// =============================================================================
+
+const SEV = { 1:'crit', 2:'high', 3:'med', 4:'low' };
+const SEV_ICON = { 1:'🔴', 2:'🟠', 3:'🟡', 4:'🟢' };
+const SEV_LABEL = { 1:'Critical', 2:'High', 3:'Medium', 4:'Low' };
+
+const CHECKLIST = [
+  { id: 1, icon: '🔐', title: 'Authentication (Public-Facing Hardened)', items: [
+    [1, 'Passwords hashed with `password_hash()` ใช้ PASSWORD_ARGON2ID (preferred) หรือ PASSWORD_BCRYPT'],
+    [1, 'ห้าม store plaintext, MD5, SHA1, unsalted SHA256 — แม้ in-memory'],
+    [1, 'Login error message generic — "Invalid username or password" ห้ามแยก user vs password'],
+    [1, 'Email verification บังคับก่อน activate account (public registration)'],
+    [2, 'Account lockout 5 attempts / 15 min — lock by (IP, username) tuple'],
+    [2, 'Password policy ≥ 12 chars, mixed case, number, symbol — server-side enforce'],
+    [2, 'Login response time constant (sleep หรือ dummy hash compare)'],
+    [2, 'Password reset link single-use + hash + expiry ≤ 15 min + bound to email'],
+    [2, 'Forgot-password endpoint response เดียวกันเสมอ (ไม่บอกว่า email มีหรือไม่)'],
+    [3, 'MFA/2FA option (TOTP / Email OTP) — บังคับสำหรับ admin'],
+    [3, '"Remember me" rotating selector + verifier pattern — ไม่ใช่ static token'],
+    [3, 'Login notification email เมื่อ login จาก IP/device ใหม่'],
+  ]},
+
+  { id: 2, icon: '🛡️', title: 'Input Validation', items: [
+    [1, 'Server-side validation บังคับเสมอ — client-side คือ UX ไม่ใช่ security'],
+    [1, 'Whitelist allowed values; reject อื่นทั้งหมด (อย่า blacklist)'],
+    [2, 'Validate type, length, format, range สำหรับทุก field'],
+    [2, 'ใช้ filter_var() / filter_input() สำหรับ email, URL, int'],
+    [2, 'Cast IDs เป็น (int) ก่อนใช้กับ DB — defense-in-depth'],
+    [2, 'ตรวจ Content-Type ก่อน parse JSON — กัน CSRF via misinterpreted body'],
+    [3, 'ปฏิเสธ Unicode confusables ใน username / identifier'],
+    [3, 'File uploads validate by MIME + extension + magic bytes'],
+  ]},
+
+  { id: 3, icon: '💉', title: 'SQL Injection Prevention', items: [
+    [1, '100% PDO prepared statements with bound parameters'],
+    [1, 'ห้าม string concatenation ใน SQL — ทุกกรณี'],
+    [1, 'PDO สร้างด้วย ERRMODE_EXCEPTION + EMULATE_PREPARES = false'],
+    [2, 'ใช้ utf8mb4 charset ใน DSN — กัน encoding bypass'],
+    [2, 'Dynamic table/column names validate กับ whitelist'],
+    [3, 'DB user มี least privilege (no DROP, FILE, SUPER)'],
+    [3, 'แต่ละ app มี DB user ของตัวเอง'],
+  ]},
+
+  { id: 4, icon: '🧪', title: 'XSS Prevention', items: [
+    [1, 'ทุก output escape ด้วย htmlspecialchars(ENT_QUOTES | ENT_SUBSTITUTE, UTF-8)'],
+    [1, 'Strict CSP header ด้วย nonce — no `unsafe-inline`'],
+    [2, 'JSON output ใช้ JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT'],
+    [2, 'Context-aware escaping: HTML body ≠ attribute ≠ JS ≠ URL ≠ CSS'],
+    [2, 'Rich-text input sanitize ด้วย HTML Purifier server-side'],
+    [2, 'รีวิว/comment/UGC field มี anti-XSS layer (Public Web App critical)'],
+    [3, 'X-Content-Type-Options: nosniff + X-Frame-Options: DENY'],
+    [3, 'JS ห้ามใช้ innerHTML กับ user data — ใช้ textContent'],
+  ]},
+
+  { id: 5, icon: '🎯', title: 'CSRF Protection', items: [
+    [1, 'ทุก state-changing request (POST/PUT/PATCH/DELETE) ต้องมี CSRF token'],
+    [1, 'Token bound กับ session, regenerate ตอน login, validate ด้วย hash_equals()'],
+    [2, 'Cookies ต้อง SameSite=Lax (หรือ Strict สำหรับ admin area)'],
+    [2, 'GET ต้อง idempotent — ห้ามใช้ GET เปลี่ยน state'],
+    [2, 'Public form (contact, register, comment) ต้องมี CSRF token + honeypot'],
+    [3, 'SPA/AJAX ใช้ double-submit cookie หรือ X-CSRF-Token header'],
+    [3, 'Origin/Referer validation เป็น secondary defense'],
+  ]},
+
+  { id: 6, icon: '🔒', title: 'HTTPS / TLS', items: [
+    [1, 'HTTPS บังคับ — redirect HTTP → HTTPS ที่ server level'],
+    [1, 'HSTS header max-age=31536000; includeSubDomains; preload + submit hstspreload.org'],
+    [1, 'TLS 1.2 ขั้นต่ำ (prefer 1.3); ปิด SSLv3, TLS 1.0, TLS 1.1'],
+    [2, 'Certificate auto-renew (Let\'s Encrypt / certbot)'],
+    [2, 'Strong cipher suites only (Mozilla "Intermediate" config)'],
+    [2, 'No mixed content — ทุก asset over HTTPS'],
+    [2, 'OCSP stapling enabled'],
+    [3, 'Cookies marked Secure'],
+    [3, 'Certificate Transparency monitoring (crt.sh subscribe)'],
+  ]},
+
+  { id: 7, icon: '🎫', title: 'Session Management', items: [
+    [1, 'session_regenerate_id(true) ทุกครั้งที่ privilege เปลี่ยน'],
+    [1, 'Cookies: HttpOnly + Secure + SameSite=Lax (Strict สำหรับ admin)'],
+    [2, 'Session storage นอก webroot, ไม่ world-readable'],
+    [2, 'Idle timeout 15–30 min, absolute timeout 8–12 ชั่วโมง'],
+    [2, 'Logout ทำลาย session ฝั่ง server + clear cookie'],
+    [2, 'Bind session กับ IP + User-Agent fingerprint'],
+    [3, 'Concurrent session limit ต่อ user'],
+    [3, '"Active sessions" page + revoke button'],
+  ]},
+
+  { id: 8, icon: '🏆', title: 'OWASP Top 10 (2021)', items: [
+    [1, 'A01 Broken Access Control — RBAC + per-row company_id checks ทุก query'],
+    [1, 'A02 Cryptographic Failures — TLS 1.3, Argon2id, AES-256-GCM, no roll-your-own'],
+    [1, 'A03 Injection — PDO prepared statements + output encoding + whitelist'],
+    [2, 'A04 Insecure Design — threat modeling + secure-by-default + least privilege'],
+    [2, 'A05 Security Misconfiguration — display_errors=Off, no default account'],
+    [2, 'A06 Vulnerable Components — composer audit รายสัปดาห์'],
+    [2, 'A07 Auth & Identification Failures — MFA + rate limit + secure session'],
+    [2, 'A08 Software & Data Integrity — SRI on CDN + signed updates + secrets in vault'],
+    [2, 'A09 Logging & Monitoring Failures — central SIEM + anomaly alerts'],
+    [2, 'A10 SSRF — whitelist outbound HTTP + deny private IP ranges'],
+  ]},
+
+  { id: 9, icon: '📁', title: 'File Upload Security', items: [
+    [1, 'Validate ด้วย magic bytes ไม่ใช่ extension'],
+    [1, 'Store outside webroot หรือ folder ที่ php_flag engine off'],
+    [1, 'Rename เป็น random hash; ห้าม trust user filename'],
+    [2, 'Whitelist MIME + extension'],
+    [2, 'Hard size limit (upload_max_filesize, post_max_size, app-level)'],
+    [2, 'ClamAV scan สำหรับ Public Web App'],
+    [3, 'รูปภาพ — re-encode ด้วย GD/Imagick เพื่อ strip EXIF + payload'],
+  ]},
+
+  { id: 10, icon: '📝', title: 'Error Handling & Logging', items: [
+    [1, 'display_errors = Off ใน production php.ini'],
+    [1, 'Stack trace ห้ามส่ง client — log ฝั่ง server เท่านั้น'],
+    [2, 'Audit log: who/what/when/where/success-fail — append-only'],
+    [2, 'Log security events: login, logout, failed, role change, export, denied, reset'],
+    [2, 'PII redact ใน log (mask email, citizen ID, phone)'],
+    [3, 'Forward log ไป central store (rsyslog → SIEM)'],
+    [3, 'Log retention อย่างน้อย 1 ปี (ISO 27001)'],
+  ]},
+
+  { id: 11, icon: '🌐', title: 'Security Headers (Full Set)', items: [
+    [1, 'Strict-Transport-Security max-age=31536000; includeSubDomains; preload'],
+    [1, 'Content-Security-Policy strict ด้วย nonce'],
+    [2, 'X-Content-Type-Options: nosniff'],
+    [2, 'X-Frame-Options: DENY'],
+    [2, 'Referrer-Policy: strict-origin-when-cross-origin'],
+    [2, 'Permissions-Policy ปิด features ที่ไม่ใช้'],
+    [3, 'header_remove ลบ Server, X-Powered-By'],
+  ]},
+
+  { id: 12, icon: '🗄️', title: 'Database Hardening', items: [
+    [1, 'App user มีแค่ SELECT, INSERT, UPDATE, DELETE — ห้าม DROP, ALTER, FILE, SUPER'],
+    [1, 'Migration user แยก (มี DDL rights) — app process ห้ามใช้'],
+    [2, 'local-infile = 0 ปิด LOAD DATA LOCAL INFILE'],
+    [2, 'bind-address = 127.0.0.1 ถ้า DB local-only'],
+    [2, 'Encrypted connection (REQUIRE SSL) เมื่อ DB remote'],
+    [2, 'Backup encrypted (AES-256) + ทดสอบ restore เดือนละครั้ง'],
+    [3, 'Sensitive column (citizen ID, salary, phone) เข้ารหัส AES-256-GCM'],
+  ]},
+
+  { id: 13, icon: '🚦', title: 'Rate Limiting + Bot Defense', items: [
+    [1, 'Login: 5 attempts / 15 min ต่อ IP และต่อ username'],
+    [1, 'Password reset: 3 ครั้ง / ชั่วโมง ต่อ email + ต่อ IP'],
+    [1, 'Public registration: 3 ครั้ง / ชั่วโมง ต่อ IP + email verification'],
+    [2, 'API endpoints: token-bucket rate limit (60 req/min)'],
+    [2, 'CAPTCHA หลัง threshold — Cloudflare Turnstile / hCaptcha'],
+    [2, 'Honeypot field ในทุก public form'],
+    [2, 'Email enumeration protection — login/forgot-password generic response'],
+    [3, 'WAF / Cloudflare ป้องกัน L7 DDoS + bot'],
+    [3, 'Block known bad IP / ASN (abuseipdb feed)'],
+  ]},
+
+  { id: 14, icon: '📦', title: 'Dependency & Supply Chain', items: [
+    [1, 'composer.lock commit ใน repo'],
+    [2, 'composer audit รันรายสัปดาห์ + ทุก CI build'],
+    [2, 'Subresource Integrity (SRI) ทุก CDN script และ link'],
+    [2, 'Pin exact version; เลี่ยง ^ สำหรับ security-critical'],
+    [3, 'Track CVE ผ่าน Snyk / Dependabot / roave/security-advisories'],
+  ]},
+
+  { id: 15, icon: '🧪', title: 'Pre-Deployment Verification', items: [
+    [1, 'PHP config audit ผ่าน (display_errors=Off, expose_php=Off, cookie_secure=On)'],
+    [1, 'No critical bad code patterns (grep return zero matches)'],
+    [2, 'composer audit clean'],
+    [2, 'File permissions correct (no world-writable, .env=600)'],
+    [2, 'All security headers present (curl -I check)'],
+    [2, 'SSL Labs ≥ A rating'],
+    [2, 'OWASP ZAP baseline — no HIGH findings'],
+    [2, 'Smoke tests pass (CSRF block, no directory listing, sensitive files 403/404)'],
+    [3, 'security-check.sh exit 0 in CI pipeline'],
+  ]},
+
+  { id: 16, icon: '🇹🇭', title: 'PDPA Thailand Compliance', items: [
+    [1, 'เก็บ consent ก่อนบันทึกข้อมูลส่วนบุคคล + timestamp + IP + version'],
+    [1, 'เลขบัตรประชาชน เข้ารหัส AES-256-GCM at rest + blind index'],
+    [1, 'เลขบัตรเครดิต / บัญชีธนาคาร เข้ารหัส (อย่าเก็บ CVV)'],
+    [1, 'Privacy Policy แสดงทาง footer ทุกหน้า + ลิงก์ในฟอร์ม'],
+    [1, 'Cookie consent banner สำหรับ analytics/tracking cookies'],
+    [1, 'HTTPS only — ห้ามมี HTTP plaintext'],
+    [2, 'Right to Access endpoint /account/my-data'],
+    [2, 'Right to Rectification + Erasure + Portability + Object endpoints'],
+    [2, 'Record of Processing Activities (ROPA) เอกสาร'],
+    [2, 'Data Retention Policy + กลไกลบอัตโนมัติ'],
+    [2, 'Breach notification process — แจ้ง PDPC ภายใน 72 ชม.'],
+    [2, 'DPA (Data Processing Agreement) กับ vendor ทุกราย'],
+  ]},
+];
+
+// =============================================================================
+// STATE
+// =============================================================================
+
+const STORAGE_KEY = 'bugpairoj_security_scorecard_v1';
+let state = loadState();
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) { console.warn('loadState failed', e); }
+  return { checks: {}, meta: { name:'', auditor:'', date: new Date().toISOString().slice(0,10) } };
+}
+
+function saveState() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e){}
+}
+
+// =============================================================================
+// RENDER
+// =============================================================================
+
+function itemKey(secId, idx) { return `s${secId}i${idx}`; }
+
+function renderSections() {
+  const root = document.getElementById('sections');
+  root.innerHTML = '';
+
+  CHECKLIST.forEach((sec) => {
+    const totalItems = sec.items.length;
+    const card = document.createElement('details');
+    card.className = 'glass rounded-xl section-card overflow-hidden';
+    card.open = true;
+    card.dataset.secId = sec.id;
+
+    card.innerHTML = `
+      <summary class="px-4 py-4 flex items-center gap-3 hover:bg-brand-50/30 dark:hover:bg-brand-900/20 transition">
+        <span class="chev text-brand-500 font-bold">▶</span>
+        <span class="text-2xl">${sec.icon}</span>
+        <div class="flex-1 min-w-0">
+          <h2 class="font-semibold text-base truncate">
+            <span class="text-brand-500">§${sec.id}.</span> ${escapeHtml(sec.title)}
+          </h2>
+          <div class="mt-1.5 flex items-center gap-3">
+            <div class="flex-1 h-1.5 rounded-full bg-stone-200 dark:bg-stone-800 overflow-hidden">
+              <div data-sec-bar="${sec.id}" class="progress-fill h-full bg-brand-500" style="width:0%"></div>
+            </div>
+            <span data-sec-score="${sec.id}" class="text-sm font-mono font-semibold tabular-nums">0/${totalItems}</span>
+          </div>
+        </div>
+      </summary>
+      <div class="border-t border-white/10 divide-y divide-white/5">
+        ${sec.items.map((item, idx) => renderItem(sec.id, idx, item)).join('')}
+      </div>
+    `;
+    root.appendChild(card);
+  });
+
+  // Wire up checkboxes
+  root.querySelectorAll('.sec-check').forEach(cb => {
+    cb.addEventListener('change', onCheckChange);
+  });
+}
+
+function renderItem(secId, idx, [sev, text]) {
+  const key = itemKey(secId, idx);
+  const checked = state.checks[key] ? 'checked' : '';
+  const sevCls = SEV[sev];
+  const sevIcon = SEV_ICON[sev];
+  return `
+    <label class="sec-row flex items-start gap-3 px-4 py-3 hover:bg-brand-50/20 dark:hover:bg-brand-900/15 cursor-pointer transition ${checked ? 'checked' : ''}">
+      <input type="checkbox" class="sec-check mt-0.5" data-key="${key}" data-sev="${sev}" ${checked}>
+      <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide sev-${sevCls} flex-shrink-0 mt-0.5">
+        ${sevIcon} ${SEV_LABEL[sev]}
+      </span>
+      <span class="sec-text text-sm leading-relaxed flex-1">${escapeHtml(text)}</span>
+    </label>
+  `;
+}
+
+function escapeHtml(s) {
+  return String(s)
+    .replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+    .replaceAll('"','&quot;').replaceAll("'",'&#39;');
+}
+
+// =============================================================================
+// SCORING
+// =============================================================================
+
+function calcScores() {
+  let total = 0, max = 0;
+  let crit = 0, critMax = 0;
+  let high = 0, highMax = 0;
+  const perSection = {};
+
+  CHECKLIST.forEach(sec => {
+    let sCount = 0;
+    sec.items.forEach(([sev], idx) => {
+      max++;
+      if (sev === 1) critMax++;
+      if (sev === 2) highMax++;
+
+      const checked = !!state.checks[itemKey(sec.id, idx)];
+      if (checked) {
+        total++; sCount++;
+        if (sev === 1) crit++;
+        if (sev === 2) high++;
+      }
+    });
+    perSection[sec.id] = { score: sCount, total: sec.items.length };
+  });
+
+  return { total, max, crit, critMax, high, highMax, perSection };
+}
+
+function refreshUI() {
+  const s = calcScores();
+
+  // KPI total
+  document.getElementById('kpi-total').textContent = s.total;
+  document.getElementById('kpi-max').textContent = s.max;
+  document.getElementById('kpi-bar').style.width = `${(s.total / s.max * 100).toFixed(1)}%`;
+  document.getElementById('kpi-bar').style.background = barColor(s.total, s.max);
+
+  // Critical
+  document.getElementById('kpi-crit').textContent = s.crit;
+  document.getElementById('kpi-crit-max').textContent = s.critMax;
+  const critEl = document.getElementById('kpi-crit-status');
+  if (s.crit === s.critMax) {
+    critEl.textContent = '✅ ครบทุกข้อ';
+    critEl.className = 'mt-2 text-xs text-green-500 font-semibold';
+  } else {
+    critEl.textContent = `⚠️ เหลือ ${s.critMax - s.crit} ข้อ — blocker`;
+    critEl.className = 'mt-2 text-xs text-red-500 font-semibold';
+  }
+
+  // High
+  document.getElementById('kpi-high').textContent = s.high;
+  document.getElementById('kpi-high-max').textContent = s.highMax;
+  document.getElementById('kpi-high-status').textContent =
+    s.high === s.highMax ? '✅ ครบทุกข้อ' : `เหลือ ${s.highMax - s.high} ข้อ`;
+
+  // Deployment Gate
+  const gateEl = document.getElementById('kpi-gate');
+  const gateText = document.getElementById('kpi-gate-text');
+  const passScore = s.total >= 110;
+  const passCrit = s.crit === s.critMax;
+  if (passScore && passCrit) {
+    gateEl.textContent = '✅ PASS';
+    gateEl.className = 'mt-1 text-2xl font-bold text-green-500';
+    gateText.textContent = 'ผ่านเกณฑ์ — ปลอดภัยสำหรับ deploy';
+    gateText.className = 'mt-2 text-xs text-green-500';
+  } else if (passScore && !passCrit) {
+    gateEl.textContent = '⛔ BLOCK';
+    gateEl.className = 'mt-1 text-2xl font-bold text-red-500';
+    gateText.textContent = `ยังมี 🔴 critical ${s.critMax - s.crit} ข้อ — ห้าม deploy`;
+    gateText.className = 'mt-2 text-xs text-red-500';
+  } else {
+    gateEl.textContent = '⏳';
+    gateEl.className = 'mt-1 text-2xl font-bold text-amber-500';
+    gateText.textContent = `ขาดอีก ${110 - s.total} คะแนน + ครบ critical ${s.critMax - s.crit} ข้อ`;
+    gateText.className = 'mt-2 text-xs text-amber-500';
+  }
+
+  // Per-section progress
+  Object.entries(s.perSection).forEach(([secId, v]) => {
+    const bar = document.querySelector(`[data-sec-bar="${secId}"]`);
+    const sc  = document.querySelector(`[data-sec-score="${secId}"]`);
+    if (bar) {
+      bar.style.width = `${(v.score / v.total * 100).toFixed(1)}%`;
+      bar.style.background = barColor(v.score, v.total);
+    }
+    if (sc) sc.textContent = `${v.score}/${v.total}`;
+  });
+}
+
+function barColor(n, total) {
+  const pct = total > 0 ? (n / total) : 0;
+  if (pct >= 0.85) return 'linear-gradient(90deg, #22c55e, #16a34a)';
+  if (pct >= 0.50) return 'linear-gradient(90deg, #f97316, #ea580c)';
+  return 'linear-gradient(90deg, #ef4444, #dc2626)';
+}
+
+// =============================================================================
+// EVENTS
+// =============================================================================
+
+function onCheckChange(e) {
+  const key = e.target.dataset.key;
+  state.checks[key] = e.target.checked;
+  e.target.closest('.sec-row').classList.toggle('checked', e.target.checked);
+  saveState();
+  refreshUI();
+}
+
+document.getElementById('btn-theme').addEventListener('click', () => {
+  const html = document.documentElement;
+  const next = html.dataset.theme === 'dark' ? 'light' : 'dark';
+  html.dataset.theme = next;
+  document.querySelector('[data-theme-icon]').textContent = next === 'dark' ? '🌙' : '☀️';
+  try { localStorage.setItem('theme', next); } catch(e){}
+});
+
+document.getElementById('btn-reset').addEventListener('click', () => {
+  if (!confirm('รีเซ็ตทุก checkbox? — ข้อมูลจะถูกล้าง')) return;
+  state = { checks: {}, meta: state.meta };
+  saveState();
+  document.querySelectorAll('.sec-check').forEach(cb => {
+    cb.checked = false;
+    cb.closest('.sec-row').classList.remove('checked');
+  });
+  refreshUI();
+});
+
+document.getElementById('btn-print').addEventListener('click', () => window.print());
+
+document.getElementById('btn-export').addEventListener('click', () => {
+  // Read meta inputs first
+  state.meta.name    = document.getElementById('meta-name').value;
+  state.meta.auditor = document.getElementById('meta-auditor').value;
+  state.meta.date    = document.getElementById('meta-date').value;
+  saveState();
+  const data = JSON.stringify({ ...state, _exported_at: new Date().toISOString() }, null, 2);
+  const blob = new Blob([data], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  const stamp = new Date().toISOString().slice(0,10);
+  const slug = (state.meta.name || 'scorecard').replace(/[^a-z0-9-]/gi,'_').toLowerCase();
+  a.download = `security-scorecard-${slug}-${stamp}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+document.getElementById('btn-import').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const obj = JSON.parse(ev.target.result);
+      if (obj && typeof obj.checks === 'object') {
+        state = { checks: obj.checks, meta: obj.meta || state.meta };
+        saveState();
+        renderSections();
+        loadMetaFromState();
+        refreshUI();
+        alert('นำเข้าสำเร็จ');
+      } else {
+        alert('ไฟล์ไม่ถูกต้อง');
+      }
+    } catch (err) {
+      alert('ไฟล์ไม่ถูกต้อง: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+['meta-name','meta-auditor','meta-date'].forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener('input', () => {
+    const k = id.replace('meta-','');
+    state.meta[k] = el.value;
+    saveState();
+  });
+});
+
+function loadMetaFromState() {
+  document.getElementById('meta-name').value    = state.meta.name    || '';
+  document.getElementById('meta-auditor').value = state.meta.auditor || '';
+  document.getElementById('meta-date').value    = state.meta.date    || new Date().toISOString().slice(0,10);
+}
+
+// =============================================================================
+// BOOT
+// =============================================================================
+
+(function init() {
+  // Restore theme
+  try {
+    const t = localStorage.getItem('theme');
+    if (t) {
+      document.documentElement.dataset.theme = t;
+      document.querySelector('[data-theme-icon]').textContent = t === 'dark' ? '🌙' : '☀️';
+    }
+  } catch(e){}
+
+  renderSections();
+  loadMetaFromState();
+  refreshUI();
+})();
+</script>
+
+</body>
+</html>
